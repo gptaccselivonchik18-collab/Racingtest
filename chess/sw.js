@@ -1,4 +1,4 @@
-const SHELL='vesper-chess-shell-338f76c9de8dc9';
+const SHELL='vesper-chess-shell-9f53d88504fdf2';
 const ROOT=new URL('./',self.location.href);
 const shell=['index.html','engine/full.js','engine/lite.js','engine/multi.js','icon-192.png','icon-512.png','manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
