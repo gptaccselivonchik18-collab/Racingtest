@@ -1,4 +1,4 @@
-const SHELL='vesper-chess-shell-08308f20cbc618';
+const SHELL='vesper-chess-shell-4a1a6dd97a74b3';
 const ROOT=new URL('./',self.location.href);
 const shell=['index.html','engine/full.js','engine/lite.js','engine/multi.js','icon-192.png','icon-512.png','manifest.webmanifest'];
 const CHAT='vesper-wllama-4.0.0';
