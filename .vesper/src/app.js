@@ -169,14 +169,14 @@ function showLessonReview(item,body,choices){
  lessonButton(choices,'Спросить об этой позиции',()=>openPositionCoach(item));
  showLessonLine(item.fen,all[0],preview);
 }
-function lessonBoard(position,focus,onSquare){
+function lessonBoard(position,focus,onSquare,orientation=flipped){
  const element=document.createElement('div');
  element.className='lesson-board';
- const files=flipped?'hgfedcba':'abcdefgh',ranks=flipped?'12345678':'87654321';
+ const files=orientation?'hgfedcba':'abcdefgh',ranks=orientation?'12345678':'87654321';
  for(const [y,rank] of [...ranks].entries())for(const [x,file] of [...files].entries()){
   const square=file+rank,piece=position.get(square);
   const cell=document.createElement(onSquare?'button':'span');
-  if(onSquare){cell.type='button';cell.setAttribute('aria-label',square+(piece?' '+names[piece.type]:''));cell.onclick=()=>onSquare(square);}
+  if(onSquare){cell.type='button';cell.dataset.sq=square;cell.setAttribute('aria-label',square+(piece?' '+names[piece.type]:''));cell.onclick=()=>onSquare(square);}
   cell.className='lesson-square '+((x+y)%2?'dark':'light')+(focus.includes(square)?' focus':'');
   if(piece)cell.innerHTML=pieceSvg(piece.color,piece.type);
   if(x===0||y===7){
@@ -186,7 +186,7 @@ function lessonBoard(position,focus,onSquare){
  }
  return element;
 }
-function showLessonLine(fen,line,container){
+function showLessonLine(fen,line,container,orientation=flipped){
  const facts=lessonFacts(fen,line),sequence=facts.moves;
  const board=new Chess(fen);
  const label=document.createElement('p');
@@ -196,7 +196,7 @@ function showLessonLine(fen,line,container){
   const position=new Chess(fen);
   for(const move of sequence.slice(0,ply))position.move(move.lan);
   const last=sequence[ply-1];
-  preview.replaceChildren(lessonBoard(position,last?[last.from,last.to]:[]));
+  preview.replaceChildren(lessonBoard(position,last?[last.from,last.to]:[],null,orientation));
   const threat=sequence[ply];
   const pattern=lessonPattern(facts);
   label.textContent=ply===0?pattern.topic+' · '+pattern.idea:
@@ -363,7 +363,7 @@ function render(){
  $('message').textContent=notice||outcome||(!live?'Просмотр истории. Вернитесь к последнему ходу, чтобы играть.':game.isCheck()?'Шах. Защитите короля.':storageWarn?'Хранилище недоступно. Сохраните PGN перед закрытием.':'');
  $('undo').disabled=!moves.length&&!conclusion;
  $('hint').disabled=!!outcome||!!busy||(live&&cfg.mode!=='study'&&cfg.human!==game.turn());
- $('position-coach').disabled=!!busy||!game.moves().length;
+ $('position-coach').disabled=!!busy;
  $('analyze').disabled=!!outcome||busy==='move'||busy==='lesson';
  $('analyze').querySelector('span').textContent=busy?'Остановить разбор':'Разобрать позицию';
  $('claim').hidden=!!outcome||busy==='lesson'||!live||(cfg.mode!=='study'&&game.turn()!==cfg.human)||!prefixClaims()||(!claimReason()&&!canClaimNext());

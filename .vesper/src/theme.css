@@ -33,11 +33,47 @@
 .lesson-square .piece{width:90%;height:90%}
 .lesson-square small{position:absolute;left:2px;bottom:0;font-size:.55rem;font-weight:700}
 #lesson-body input{width:100%;margin-bottom:.4rem;padding:.45rem .65rem}
-.coach-question{display:flex;align-items:end;gap:.45rem;margin-top:.7rem;flex-wrap:wrap}
-.coach-question .field{flex:1 1 200px;min-width:0;margin:0}
-.coach-question input{width:100%;padding:.55rem .65rem;border:1px solid var(--line);border-radius:8px;background:white}
-#coach-answer{margin:.65rem 0;font-size:.95rem;line-height:1.55}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+dialog:has(#coach-root){width:min(980px,calc(100vw - 32px));max-height:92dvh;padding:1.1rem 1.3rem}
+dialog:has(#coach-root) .dlghead{padding-bottom:.65rem;margin-bottom:.85rem;border-bottom:1px solid #e8dfd9}
+dialog:has(#coach-root) .dlghead h2{color:var(--plum);font-size:2rem}
+.coach-room{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.9fr);gap:1.05rem}
+.coach-conversation{min-width:0;display:grid;grid-template-rows:auto minmax(13rem,1fr) auto auto;
+ min-height:min(65dvh,38rem);max-height:72dvh;border:1px solid #e8dfd9;border-radius:15px;background:#fffdf9;overflow:hidden}
+.coach-model-bar{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.55rem .8rem;border-bottom:1px solid #eee6e0}
+.coach-model-bar p{color:#665b64;font-size:.76rem;flex:1 1 10rem}
+.coach-model-bar button{padding:.32rem .55rem;font-size:.75rem}
+.coach-transcript{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+ background:linear-gradient(180deg,#fcfaf6 0%,#fffdf9 100%);padding:1rem .85rem}
+.coach-bubble{width:fit-content;max-width:92%;margin:0 auto .65rem 0;padding:.65rem .8rem;
+ border:1px solid #e8dfd8;border-radius:4px 13px 13px 13px;background:#fffefa;text-align:left;overflow-wrap:anywhere}
+.coach-bubble.user{margin-left:auto;margin-right:0;border-radius:13px 4px 13px 13px;background:#f2e7ee;border-color:#ede0e8}
+.coach-bubble-label{display:block;color:#73415a;font-size:.75rem;font-weight:700;margin-bottom:.16rem}
+.coach-bubble p{line-height:1.5;white-space:pre-wrap;font-size:.93rem}
+.coach-thinking{color:var(--mute);font-size:.82rem;padding:.23rem .22rem}
+.coach-suggestions{display:flex;gap:.3rem;flex-wrap:wrap;padding:.35rem .7rem .45rem}
+.coach-suggestions button{font-size:.75rem;padding:.32rem .48rem;color:#62334b;background:#f7edf2;border-color:#eadde5}
+.coach-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.38rem;margin:0 .7rem .7rem}
+.coach-composer textarea{min-width:0;width:100%;resize:vertical;min-height:3.05rem;max-height:9rem;
+ padding:.55rem .65rem;border:1px solid #dcd0d7;border-radius:9px;background:#fff;font-size:1rem}
+.coach-composer button{align-self:stretch}
+.coach-position{min-width:0;background:#f6f1ed;border:1px solid #e8dfd9;border-radius:15px;padding:.7rem .8rem;align-self:start}
+.coach-board-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
+.coach-board-heading h3{margin:.15rem 0;font:500 1.35rem/1.15 Georgia,serif;color:#4f2c40}
+.coach-board-heading button,#coach-deep{font-size:.78rem;padding:.4rem .55rem}
+.coach-position .lesson-board{width:min(100%,300px);margin:.65rem auto}
+.coach-position .lesson-actions button{font-size:.77rem}
+#coach-status{min-height:1.2rem;margin:.5rem 0}
+#coach-evidence details{margin:.4rem 0 .65rem;color:#493b45;font-size:.82rem}
+#coach-evidence summary{cursor:pointer;color:var(--plum);font-weight:600}
+#coach-evidence p{padding:.4rem 0;white-space:pre-wrap}
 #coach-preview p{margin:.5rem 0;font-size:.9rem}
 #coach-archive{display:grid;gap:.35rem;margin-top:.75rem}
 .coach-practice-row button{width:100%;justify-content:flex-start;text-align:left}
 @media(max-width:520px){.titlebar{flex-wrap:wrap;gap:.55rem}.title-actions{justify-content:flex-start}.pace-options button{font-size:.86rem}}
+@media(max-width:760px){
+ dialog:has(#coach-root){width:calc(100vw - 16px);max-height:94dvh;padding:.75rem}
+ .coach-room{grid-template-columns:minmax(0,1fr);gap:.65rem}
+ .coach-conversation{min-height:min(69dvh,35rem);max-height:74dvh}
+ .coach-position{padding:.65rem}
+}

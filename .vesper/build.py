@@ -30,6 +30,9 @@ replacements = {
     '/*PACE*/': (src / 'pace.js').read_text(),
     '/*TRAINER*/': (src / 'trainer.js').read_text(),
     '/*COACH_RU*/': (src / 'coach-ru.js').read_text(),
+    '/*COACH_FACTS*/': (src / 'coach-chat-facts.js').read_text(),
+    '/*COACH_PUZZLES*/': (src / 'coach-puzzles.js').read_text(),
+    '/*COACH_MODEL*/': (src / 'coach-model.js').read_text(),
     '/*COACH_DIALOG*/': (src / 'coach-dialog.js').read_text(),
     '/*APP*/': (src / 'app.js').read_text(),
     '/*CHESSCOM_PROFILE*/': (src / 'chesscom-profile.js').read_text(),
@@ -46,6 +49,8 @@ for marker, content in replacements.items():
 worker = (src / 'sw.js').read_text().replace('/*MULTI_SHELL*/', "'engine/multi.js',")
 version = hashlib.sha256((index + worker).encode()).hexdigest()[:14]
 (target / 'sw.js').write_text(worker.replace('@VERSION@', version))
+if len(sys.argv)>6:
+    shutil.copytree(Path(sys.argv[6]), target / 'chat-runtime', dirs_exist_ok=True)
 icons = []
 for size in (192, 512):
     name = f'icon-{size}.png'

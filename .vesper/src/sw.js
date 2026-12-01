@@ -1,6 +1,8 @@
 const SHELL='vesper-chess-shell-@VERSION@';
 const ROOT=new URL('./',self.location.href);
 const shell=['index.html','engine/full.js','engine/lite.js',/*MULTI_SHELL*/'icon-192.png','icon-512.png','manifest.webmanifest'];
+const CHAT='vesper-wllama-4.0.0';
+const chatFiles=['chat-runtime/wllama.js','chat-runtime/wllama.wasm','chat-runtime/wllama-compat.wasm'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(SHELL);
  for(const name of shell){
@@ -19,10 +21,15 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url);if(req.method!=='GET'||url.origin!==ROOT.origin)return;
  const rel=url.pathname.slice(ROOT.pathname.length);
- if(!url.pathname.startsWith(ROOT.pathname)||!(shell.includes(rel)||rel===''))return;
+ if(!url.pathname.startsWith(ROOT.pathname)||!(shell.includes(rel)||chatFiles.includes(rel)||rel===''))return;
  event.respondWith((async()=>{
-  const key=rel||'index.html',c=await caches.open(SHELL);
-  const r=await c.match(new URL(key,ROOT))||await fetch(req);
+  const isChat=chatFiles.includes(rel);
+  const key=new URL(rel||'index.html',ROOT),c=await caches.open(isChat?CHAT:SHELL);
+  let r=await c.match(key);
+  if(!r){
+   r=await fetch(req);
+   if(isChat&&r.ok){try{await c.put(key,r.clone());}catch{}}
+  }
   const h=new Headers(r.headers);h.set('Cross-Origin-Opener-Policy','same-origin');h.set('Cross-Origin-Embedder-Policy','require-corp');h.set('Cross-Origin-Resource-Policy','same-origin');
   return new Response(r.body,{status:r.status,headers:h});
  })());
