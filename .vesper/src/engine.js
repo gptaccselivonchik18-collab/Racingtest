@@ -9,28 +9,51 @@ function decode64(text) {
   return out;
 }
 function prettySize(n) { return (n/1048576).toFixed(1).replace('.',',')+' МБ'; }
-async function fetchTimed(path, signal, timeout = 25000) {
+async function fetchEnginePart(path, size, signal, progress) {
   const local = new AbortController();
   const stop = () => local.abort();
   signal?.throwIfAborted(); signal?.addEventListener('abort', stop, {once:true});
-  const timer = setTimeout(stop,timeout);
+  let timer;
+  const watch = () => {
+    clearTimeout(timer);
+    timer=setTimeout(()=>local.abort(Error('Загрузка пакета Stockfish прервалась. Уже загруженные части сохранены.')),45000);
+  };
+  watch();
   try {
     const response = await fetch(path,{signal:local.signal,credentials:'same-origin'});
     if (!response.ok) throw Error('HTTP '+response.status);
-    return await response.arrayBuffer();
+    if(!response.body?.getReader)return await response.arrayBuffer();
+    const data=new Uint8Array(size), reader=response.body.getReader();
+    let offset=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(offset+value.length>size)throw Error('Размер пакета Stockfish больше ожидаемого.');
+      data.set(value,offset);offset+=value.length;
+      progress(offset);watch();
+    }
+    if(offset!==size)throw Error('Пакет Stockfish загружен не полностью.');
+    return data.buffer;
+  } catch(error) {
+    const failure=local.signal.reason||error;
+    local.abort();
+    throw failure;
   } finally { clearTimeout(timer); signal?.removeEventListener('abort',stop); }
 }
 async function digest(buf) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),v=>v.toString(16).padStart(2,'0')).join('');
 }
-async function readPart(part,cache,signal) {
-  if(offlineFile) return decode64(document.getElementById('part-'+part.id).textContent);
+async function readPart(part,cache,signal,progress=()=>{}) {
+  if(offlineFile){
+    const data=decode64(document.getElementById('part-'+part.id).textContent);
+    progress(data.byteLength);return data;
+  }
   const path='./engine/'+part.id+'.bin';
   if(cache) {
     const saved=await cache.match(path);
     if(saved) {
       const buf=await saved.arrayBuffer();
-      if(buf.byteLength===part.size && await digest(buf)===part.id) return buf;
+      if(buf.byteLength===part.size && await digest(buf)===part.id){progress(part.size);return buf;}
       await cache.delete(path);
     }
   }
@@ -38,23 +61,44 @@ async function readPart(part,cache,signal) {
   for(let attempt=0;attempt<2;attempt++) {
     signal.throwIfAborted();
     try {
-      const buf=await fetchTimed(path,signal);
+      progress(0);
+      const buf=await fetchEnginePart(path,part.size,signal,progress);
       if(buf.byteLength!==part.size || await digest(buf)!==part.id) throw Error('Неверный размер или контрольная сумма пакета');
       if(cache) {try{await cache.put(path,new Response(buf));}catch{ /* A full cache need not prevent play. */ }}
+      progress(part.size);
       return buf;
     } catch(e){failure=e;}
   }
   throw failure;
 }
+async function loadEngineParts(parts,consume) {
+  let next=0;
+  await Promise.all(Array.from({length:Math.min(5,parts.length)},async()=>{
+    while(next<parts.length){
+      const index=next++;
+      await consume(parts[index],index);
+    }
+  }));
+}
+function engineDownloadProgress(total,report) {
+  const received=new Map();
+  let downloaded=0,last=0;
+  return part=>bytes=>{
+    downloaded+=bytes-(received.get(part.id)||0);
+    received.set(part.id,bytes);
+    if(downloaded===total||Date.now()-last>=150){
+      report(downloaded,total);last=Date.now();
+    }
+  };
+}
 async function assemble(kind,signal,progress) {
   await offlinePreparation?.promise;
   signal.throwIfAborted();
-  const spec=ENGINES[kind];let done=0,cache=null;
+  const spec=ENGINES[kind];let cache=null;
   if(!offlineFile && window.caches) {try{cache=await caches.open(assetCache)}catch{}}
   progress(0,spec.size);
-  async function load(part){
-    signal.throwIfAborted();const data=new Uint8Array(await readPart(part,cache,signal));done+=part.size;progress(done,spec.size);return data;
-  }
+  const countBytes=engineDownloadProgress(spec.size,progress);
+  const load=async part=>new Uint8Array(await readPart(part,cache,signal,countBytes(part)));
   const first=await load(spec.parts[0]);
   if(kind==='lite')return offlineFile?first.buffer:new Blob([first],{type:'application/wasm'});
   const view=new DataView(first.buffer,first.byteOffset,first.byteLength);
@@ -65,15 +109,17 @@ async function assemble(kind,signal,progress) {
     off+=12;out.set(first.subarray(off,off+literal),dest);off+=literal;dest+=literal;
     if(length)spans.push({src,dest,length});dest+=length;
   }
-  let start=0;
-  for(const part of spec.parts.slice(1)){
-    const bytes=await load(part),end=start+bytes.length;
+  let offset=0;
+  const parts=spec.parts.slice(1), offsets=parts.map(part=>{
+    const start=offset;offset+=part.size;return start;
+  });
+  await loadEngineParts(parts,async(part,index)=>{
+    const bytes=await load(part),start=offsets[index],end=start+bytes.length;
     for(const s of spans){
       const a=Math.max(start,s.src),b=Math.min(end,s.src+s.length);
       if(a<b)out.set(bytes.subarray(a-start,b-start),s.dest+a-s.src);
     }
-    start=end;
-  }
+  });
   signal.throwIfAborted();return offlineFile?out.buffer:new Blob([out],{type:'application/wasm'});
 }
 class LocalEngine {

@@ -26,7 +26,7 @@ function readLesson(position, searchMove, done, failed, {infinite=false,onDepth,
  let shown=0;
  runner.run({kind:kind(),hash:cfg.hash,threads:cfg.threads,pv:variations,
   position:position.command,ms:position.ms,searchMove,infinite,wdl:true,
-  progress:(n,total)=>status('Подготовка Stockfish · '+Math.floor(100*n/total)+'%'),
+  progress:(n,total)=>status('Загрузка Stockfish · '+prettySize(n)+' из '+prettySize(total)),
   status:()=>status('Stockfish проверяет варианты…'),
   info:text=>{
    const line=lessonLine(text);
@@ -462,6 +462,7 @@ function prepareOffline(k){
  const button=$('offline');
  if(button)button.disabled=true;
  const promise=(async()=>{
+  const download=new AbortController();
   try{
    if(!('serviceWorker' in navigator)||!window.caches)throw Error('Откройте игру в Safari.');
    const existing=await navigator.serviceWorker.getRegistration();
@@ -473,15 +474,13 @@ function prepareOffline(k){
     })]);
    }finally{clearTimeout(timeout);}
    if(!reg.active)throw Error('Автономная оболочка недоступна.');
-   const spec=ENGINES[k],cache=await caches.open(assetCache),signal=new AbortController().signal;
+   const spec=ENGINES[k],cache=await caches.open(assetCache);
    if(!(await Promise.all(spec.parts.map(p=>cache.match('./engine/'+p.id+'.bin')))).every(Boolean)){
-    let done=0;
     showOfflineStatus('Сохранение для офлайна · '+prettySize(spec.size));
-    for(const part of spec.parts){
-     await readPart(part,cache,signal);
-     done+=part.size;
-     showOfflineStatus('Сохранение для офлайна · '+prettySize(done)+' / '+prettySize(spec.size));
-    }
+    const countBytes=engineDownloadProgress(spec.size,(done,total)=>{
+     showOfflineStatus('Сохранение для офлайна · '+prettySize(done)+' / '+prettySize(total));
+    });
+    await loadEngineParts(spec.parts,part=>readPart(part,cache,download.signal,countBytes(part)));
     for(const part of spec.parts){
      if(!await cache.match('./engine/'+part.id+'.bin'))throw Error('Недостаточно свободного места.');
     }
@@ -489,7 +488,7 @@ function prepareOffline(k){
    await navigator.storage?.persist?.().catch(()=>false);
    showOfflineStatus('Готово к офлайн-игре · '+(k==='lite'?'Lite':'Full'));
   }catch(error){showOfflineStatus('Автономная копия не завершена. '+error.message);}
-  finally{offlinePreparation=null;if(button)button.disabled=false;}
+  finally{download.abort();offlinePreparation=null;if(button)button.disabled=false;}
  })();
  offlinePreparation={kind:k,promise};
 }
