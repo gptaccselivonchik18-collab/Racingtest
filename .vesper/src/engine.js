@@ -10,35 +10,58 @@ function decode64(text) {
 }
 function prettySize(n) { return (n/1048576).toFixed(1).replace('.',',')+' МБ'; }
 async function fetchEnginePart(path, size, signal, progress) {
-  const local = new AbortController();
-  const stop = () => local.abort();
-  signal?.throwIfAborted(); signal?.addEventListener('abort', stop, {once:true});
-  let timer;
-  const watch = () => {
-    clearTimeout(timer);
-    timer=setTimeout(()=>local.abort(Error('Загрузка пакета Stockfish прервалась. Уже загруженные части сохранены.')),45000);
-  };
-  watch();
+  const data=new Uint8Array(size);
+  let offset=0;
+  async function download(rangeEnd) {
+    const local=new AbortController(), stop=()=>local.abort();
+    signal.throwIfAborted();signal.addEventListener('abort',stop,{once:true});
+    let timer;
+    const watch=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>local.abort(Error('Загрузка пакета Stockfish прервалась. Уже загруженные части сохранены.')),30000);
+    };
+    watch();
+    try {
+      const headers=rangeEnd===undefined?undefined:{Range:'bytes='+offset+'-'+rangeEnd};
+      const response=await fetch(path,{headers,signal:local.signal,credentials:'same-origin'});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      let end=size;
+      if(response.status===206){
+        const range=response.headers.get('Content-Range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+        if(!range||+range[1]!==offset||+range[3]!==size||+range[2]>=size||+range[2]<offset||
+          (rangeEnd!==undefined&&+range[2]>rangeEnd))throw Error('Неверный диапазон пакета Stockfish.');
+        end=+range[2]+1;
+      }else if(offset){
+        offset=0;progress(0);
+      }
+      const append=bytes=>{
+        if(offset+bytes.length>end)throw Error('Размер пакета Stockfish больше ожидаемого.');
+        data.set(bytes,offset);offset+=bytes.length;progress(offset);watch();
+      };
+      if(response.body?.getReader){
+        const reader=response.body.getReader();
+        for(;;){
+          const {done,value}=await reader.read();
+          if(done)break;
+          append(value);
+        }
+      }else append(new Uint8Array(await response.arrayBuffer()));
+      if(offset!==end)throw Error('Пакет Stockfish загружен не полностью.');
+    }catch(error){
+      const failure=local.signal.reason||error;
+      local.abort();
+      throw failure;
+    }finally{clearTimeout(timer);signal.removeEventListener('abort',stop);}
+  }
   try {
-    const response = await fetch(path,{signal:local.signal,credentials:'same-origin'});
-    if (!response.ok) throw Error('HTTP '+response.status);
-    if(!response.body?.getReader)return await response.arrayBuffer();
-    const data=new Uint8Array(size), reader=response.body.getReader();
-    let offset=0;
-    for(;;){
-      const {done,value}=await reader.read();
-      if(done)break;
-      if(offset+value.length>size)throw Error('Размер пакета Stockfish больше ожидаемого.');
-      data.set(value,offset);offset+=value.length;
-      progress(offset);watch();
-    }
-    if(offset!==size)throw Error('Пакет Stockfish загружен не полностью.');
-    return data.buffer;
-  } catch(error) {
-    const failure=local.signal.reason||error;
-    local.abort();
-    throw failure;
-  } finally { clearTimeout(timer); signal?.removeEventListener('abort',stop); }
+    await download();
+  }catch(error){
+    signal.throwIfAborted();
+    if(offset===size)throw error;
+    while(offset<size)await download(Math.min(size-1,offset+524288-1));
+  }
+  if(offset!==size)throw Error('Пакет Stockfish загружен не полностью.');
+  return data.buffer;
 }
 async function digest(buf) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),v=>v.toString(16).padStart(2,'0')).join('');
