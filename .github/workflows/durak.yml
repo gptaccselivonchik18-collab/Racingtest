@@ -1,0 +1,21 @@
+name: Durak iOS
+on:
+  push:
+    branches: [durak-ios]
+    paths: ['Durak/**','.github/workflows/durak.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: Durak
+      - run: bash Durak/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Durak-unsigned
+          path: Durak/Durak.ipa
