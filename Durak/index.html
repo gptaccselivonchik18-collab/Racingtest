@@ -1,0 +1,126 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>Пики • Разбор</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:620px;background:#081721;color:#eef6fa;font:15px system-ui;padding:16px}header,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between}h1{margin:0;font-size:27px}small,summary{color:#9cbac7}section,details{background:#122938;border-radius:17px;padding:13px;margin:12px 0}button,select,label{border:0;border-radius:10px;padding:11px 9px;background:#254457;color:white;font:600 14px system-ui;cursor:pointer}button:active{opacity:.6}label,.on{background:#74e6bd;color:#06251f}video,img{width:100%;height:265px;background:#081721;object-fit:contain}input[type=range]{width:100%;accent-color:#74e6bd}#tip{font-size:19px;color:#91f6ce;font-weight:600;margin:12px 0}p{line-height:1.45;margin:8px 0}.card{background:#f4f8fa;color:#102332;font-size:18px;padding:8px 5px;min-width:36px}.red{color:#bf2440}.line{margin:7px 0 12px;min-height:24px}.pool{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;margin-top:8px}.pool button{font-size:14px;min-width:0;padding:10px 0}.dim{opacity:.38}#status{color:#fbd092}
+</style>
+<header><h1>Пики <small>♠</small></h1><label>Видео или фото<input hidden type=file accept="video/*,image/*" id=file></label></header>
+<p><small>Разбор партии · 1 на 1 · 36 карт · подкидной</small></p>
+<section id=media hidden><video muted playsinline controls id=vid></video><img hidden id=pic><div id=seek><input type=range id=bar step=".1" min=0><div class=row><button onclick="step(-1)">−1 с</button><button onclick="step(-.25)">−¼</button><span id=clock></span><button onclick="step(.25)">+¼</button><button onclick="step(1)">+1 с</button></div></div><p id=status></p><button class=on onclick="scan()">Прочитать кадр</button></section>
+<div class=row><select id=mode><option>Защита</option><option>Атака</option><option>Подкинуть</option></select><select id=trump></select><button onclick="undo()">Отменить</button></div>
+<section><small id=meta></small><div id=tip></div><div id=why></div></section>
+<section><div id=zones></div><div class=row><button onclick="move(2)">Бито</button><button onclick="move(3)">Взял соперник</button><button onclick="move(0)">Беру</button></div></section>
+<details open><summary>Исправить карты</summary><p>Выбери зону выше и нажми карту для добавления или удаления. Затемнённые карты уже учтены.</p><div id=pool class=pool></div></details>
+<details><summary>Как пользоваться</summary><p>Выбери запись или скриншот. Поставь на паузу после анимации и нажми «Прочитать кадр». Рука и стол заменятся. Проверь каждую карту, особенно если они перекрылись. Подтверди исход до следующего кадра. После перемотки назад сбрось историю.</p><p>Козырь и тип хода выбираются вручную. Для защиты нажми непокрытую карту стола. Совет предполагает, что она одна. При подкидывании проверь лимит и число карт у соперника. Оценка учитывает только отмеченные карты. Поддерживается портретный стол образца 512 × 1110. Файлы обрабатываются на устройстве.</p></details>
+<div class=row><button onclick="resetGame()">Новая партия</button><button onclick="demo()">Пример защиты</button></div><canvas hidden id=cv width=512 height=1110></canvas>
+<script>
+const bank=[["7c", "ffffffff001f001f001f003e003e003e003e003e003e003e003e003e003e003e007e007c007c007c", "078007800fc00fe00fe007c0079c039e7d7ffd7ffffffffffc9e7888788001c001c001e003f00600"], ["8c", "7fe0f8f8f87cf87cf87cf87cf87c787c3ff83ffc7c3e783e7c3e7c3f7c1f7c1f7c1f3c1f3f3e1ffc", "03c007c00fe00fe00fe00fc003ce7bbe7d3ffc3ffffffe3ffc3ffc1e3080008001c001c003e003f0"], ["Ac", "ffffffff07e007e007e007e007e007e007e007e007e007e007e007e007e007e007e007e007c007c0", "018003e007e007e007e007e003c079de799e7cbfffffffff7ebf7c9e118c01800180018003e007e0"], ["Kh", "0700070e0e1c0e3c0e381c701ce01dc01fc03f803f803fc03bc03bc073c071c071c061c0e0e0e0e1", "7c007e18fe3efe7effffffffffffffff7fff7ffe3ffe1ffc1ff81ff10fe107c7078f071f133f1a7b"], ["Jd", "03fc039e0707070e0e0e0e1c1c1c1c1c1c3c3ff8387038383830707070e0e0e0e0e0c1c0ffc03f81", "008000c101c107e30fe71ff37ff1fff1fff9fffc7ffe7fff3ffe1ff80ff00fe00f83071f067f067f"], ["7c", "ffffffff001f001f001f003f003e003e003e003e003e003e003e003e003e003e007e007c007c007c", "078007800fc00fe00fe007c0079e039e7d7ffd7ffffffffffc9e7888788001c001c001e003f00600"], ["8c", "7fe0f8f8f87cf87cf87cf87cf87c787c3fe03ffc7c3e783e7c3e7c3f7c1f7c1f7c1f3c1f3f3e1ffc", "03c007c00fe00fe00fe00fc003de7bbe7d3ffc3ffffffe3ffc3ffc1e3080008001c001c003e003f0"], ["Ac", "ffffffff07c007c007c007c00fc00f800f800f800f800f803f803f803e003e003e003e007e007e00", "018003e007e007e007e007e003e079c07d9efebfffffffff7d3f791e011e01800380038007c00060"], ["Kh", "0700070e0e1c0e3c0e381c701ce01dc03fc03f803f803fc03bc03bc073c071c071c061c0e0e0e0e1", "7c007e18fe3efe7eff7fffffffffffff7fff7ffe3ffe1ffc1ff81ff10fe107c7078f071f133f1a7b"], ["Jd", "03fc039e0707070e0e0e0e1c1c1c1c1c1c3c3ff8387038383830707060e0e0e0e0e0c1c0ffc03f81", "008000c101c107e30fe71ff37ff1fff1fff9fffc7ffe7fff3ffe1ff80ff00fe10f83071f067f067f"], ["7c", "ffffffff001f001f001f003e003e003e003e003e003e003e003e003e003e003e007e007c007c007c", "078007800fc00fe00fe007c0079e039e7d7ffd7ffffffffffc9e7888788001c001c001e003f00600"], ["Ac", "ffff07ff07e007e007e007e007c007c007c007c007c007c007c007c007c00fc00fc00fc00fc00fc0", "03c007e007e007e007e007e033c0799ef9befd7effffff7ffd3e793e018001800180038007c007e0"], ["Kh", "0e070e0f0e0e0e380e701c701cf01fc01fc03f803fc03bc03bc071e071e071e070f0f0f0f0f0f070", "7e087e3efe7fff7fffffffffffff7fff7fff7ffe3ffe1ffc1ff81ff90fe107e30787038f131b193b"], ["Jd", "03fc071f07070f070f0e1e0e1e0e1c1c1c181ff8387838783078707860f0e0f0e0f0e0e0ffc03f80", "000000c101c307e30fe71ff33ff1fff9fffc7ffe7ffe7fff1ff80ff00fe00f830f8f063f027f027f"], ["Ac", "fffefffc03c003c003e001e001e001f801f800f800f800fc007c007c007e007e003e003e003f001f", "078007800fc00fe00fe007c0079e039e7d7ffd7ffffffffffc9e7888788001c001c001e003f00600"], ["Jh", "fff0f0f8f078f038f038f03cf03c703c70387ff0783c781c781e381e381e381e3c1e3c1e3ffc3ff0", "0008181e7c7e7e7ffe7fffffffffffff7ffe7ffe7ffe3ffc1ff81ff90ff003e101c601cf009f0099"], ["Kh", "f81ff83ef83cf878f8f8f9e0f9e0fbc0ff80ff80ff80ffc0fbc0f9e0f8f8f8f8f87cf87cf83ef83e", "7018783cfc7efefefefefffefffefffefffefffe7ffc3ff81ff91ff10fe707c7078f03990199093d"], ["Jd", "1ff01ffe1e0f1c0f1c0f3c0f3c0f3c0e3c1e3ffc3ff8381c781e781e783c703c703cf03cfcf8fff0", "00010083018701c703c707e70ff31ff17ff8fffe7ffe7fff1ff80ff007e107c7038f039f013f007f"], ["Ad", "7fff03ff03c007c00780078007801f801f001f003e003e003e007e007c007c00fc00f800f800f800", "0080008001c003c003c007e01ff03ff8fff8fff87ffe3fff3ffe1ff80fe00fc00780030003000200"], ["7s", "07fe00ff000e001c0038007800f800f001e001c0038007800f001f001e001c0038007000f000e000", "0060006000e001e003f007f01ff83ff87ffc7ffefffeffffffffffff7fff7f7f7d7f197f013e039e"], ["Ac", "fffefffc03c003c003e001e001e001f801f800f800f800fc007c007c007e007e003e003e003f001f", "078007800fc00fe00fe007c0079e039e7d7ffd7ffffffffffc9e7888788001c001c001e003f00600"], ["Qh", "3ff03cf03c703c703c703c703c703c781c781c781c781c781e781e381e381e383c387ffefffee00e", "0018383e7c7efe7ffefffffffffffffe7ffe7ffe7ffe3ff81ff80ff80ff003e001c0018000800005"], ["Kh", "781e781e783c787879f079e073e077c0ff80ffc0ffc0ffe0f3e0f1f0f1f0f078f078f07cf03cf03e", "0000781cfc3efe7efefffffffffffffffffefffe7ffe7ffc3ff81ff91ff107c7038f031d113d193d"], ["Jd", "0ffc0e3e0e0f0e0e0e0e0c0e0c0e1c0c1c1c1ff838383818381830383038703870387070fcf0ffe0", "0000008101c101e303f30ff30ff17ff8fffefffe7fff7fff1ffe0ff80ff007e107c7038f019f013f"], ["Ad", "1fe00ffe01c201c003800380038007000f000f000f001e001e003c003c003c0078007800f000f000", "000000c001c007e00fe01ff03ff0fff8fffc7ffe7ffe7fff1ff80ff00fe00f800f80060002000200"], ["Ac", "fffefffc03c003c003e001e001e001f801f800f800f800fc007c007c007e007e003e003e003f001f", "078007800fc00fe00fe007c0079e039e7d7ffd7ffffffffffc9e7888788001c001e001e003f00600"], ["Qh", "7fe038e038f038f03cf03c703c703c703c703c781c781c781c781e781e381e381c383c3efffff00f", "0008181e7c7e7e7ffe7fffffffffffff7ffe7ffe7ffe3ffc1ff81ff90ff003e001c001c100810001"], ["Kh", "f81ff81ef83ef87cf8f8f9e0f9e0fbc0ff80ff80ffc0ffc0f9e0f9e0f8f8f8f8f87cf87ef83ef83f", "3018783efe7efe7efefffffffffffffefffefffe7ffc3ff81ff91ff10fe307c7078f0399019d093d"], ["Ad", "7fff03ff07c00780078007801f801f001f003f003e003e003e007c007c007c00f800f800f800f800", "0000008001c003c003c007c01ff03ff0fff8fff87ffe7fff3ffe1ff80fe00fc00780070003000200"], ["8s", "00fc01ff03870387070e070e0f1e0f1c07f81ff01e781c78387838f870f070f0e0e0e0e0f1c03f80", "006000e001e003f01ff83ff87ffc7ffefffeffffffff7fff7f7f197e013e039e1f8019c000400020"], ["Qh", "ffc0ffc0f1c071e071e070e070f030f038f0387018701c701c301c380c380c181c181fff7fff7000", "0018003c787e787efefefffefffefffefffefffe7ffc7ff87ff81ff01ff007e001c001c000800081"], ["Kh", "e078e0f0f0f0f1e0f3c0f3c0f380f700ff00ff807fc07bc079e078f078f07878383c3c3e3c1e3c0f", "0008181e7c7e7e7ffe7fffffffffffff7ffe7ffe7ffe3ffc1ff81ff90ff103e701c701ce009e049e"], ["9d", "fffef87ff01ff01ff01ff01ff01ff01ff01ff07fffff7f9f001f001f001ff01ff01ff01efffe7ff0", "00000180018003c003c00ff00ff01ff87ffeffffffff7ffe1ff80ff00ff003c00380018001800000"], ["Kd", "1e001e1e1e3c3c783cf03ce03cc03dc03f807f007f807f8079c079c0f0e0f0e0f0e0f0f0f0f0f078", "0082018703c707e707e70ff01ff07ff8fffe7ffe7fff1ffe0ff007e007e007c4038f019f011f001f"], ["8s", "03fc07ff0f0f0f0f0f0f0f0f1e1e1e1e0ffc1ff03c3c783c783c7078f078f078f0f0f0f0ffe03fc0", "004000e001e003e00ff01ff83ff87ffefffeffffffffffff7fff7d7e113e019e07800fc018600000"], ["7h", "ffffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "0018003c787e787efefefffefffefffefffefffe7ffc7ff87ff81ff01ff007e001c001c000800080"], ["Qh", "7fe078e038e038f038f03cf03c703c703c703c783c781c781c781c781e381e383c383c3efffef00f", "0008181e7c7e7e7ffe7fffffffffffff7ffe7ffe7ffe3ffc1ff81ff80ff003e001c001c000800081"], ["Kh", "f81ff83ef83cf87cf8f8f9e0f9e0fbc0ff80ff80ff80ffc0fbc0f9e0f8f8f8f8f87cf87cf83ef83e", "7018783cfc7efefefefefffefffefffefffefffe7ffc3ff81ff91ff10fe707c7078f039b01990939"], ["Kd", "1e001e1e1c3c3c783cf03ce03cc03dc03f807f007f807f8079c079c0f0e0f0e0f0e0f0f0f0f0f078", "0082018703c707e707e70ff21ff07ff8fffe7ffe7fff1ffe0ff007e007e007c4038f019f011f001f"], ["8s", "03fc07ff0f0f0f0f0f0f0e0f1e1e1e1e0ffc1ff03c3c783c783c78787078f078f0f0f0f0f1f07fe0", "004000e001e003e00ff01ff83ff87ffefffeffffffffffff7fff7d7e113e019e07800fc018600000"], ["7h", "ffffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "0018003c787e787efefefffefffefffefffefffe7ffc7ff87ff81ff01ff007e001c001c000800080"], ["Qh", "7fe07fe070e078e078e078e038f038f03cf03c703c703c781c781c781c781c381c383c7efffef00f", "103e7c3e7c7e7efefffefffefffefffe7ffe7ffe7ffc3ff81ff81ff00ff007e003c003c000c00080"], ["Kh", "703c7838787878f078e079e07bc07f807f807f807fc07fe079e078f038f038783c3c3c3c3c1e3c0f", "783e7c7efe7ffefffffffffffffefffe7ffe7ffe7ffc3ff81ff91ff107e307e703cf019d019d019c"], ["Qd", "07fe0ffe0f1e0f1c0f1c0f1c0f1c0f1c0f1c0f1c0f1c0f1c0f3c0f3c0f3c1e3c1e3c7c3cfffee00e", "000001800180038007c10ff11ff13ff8fffeffffffff7ffe1ff80ff10fe303c6038c0188013c0020"], ["Kd", "1e001e1e1e3c3c783cf03ce03cc03dc03f807f007f807f8079c079c0f0e0f0e0f0e0f0f0f0f0f078", "0083018703c707e707e70ff01ff07ff8fffe7ffe7fff1ffe0ff007e007e007c4038f019f011f001f"], ["8s", "07fe0fdf0f871e0f1e0f1e0f1e0f1c1e0ffc3ff87c3c781e783c703cf03cf07ce078e078f1f87fe0", "004001e001e003e00ff81ff83ffc7ffe7ffeffffffffffff7fff7dfe11be019c07c00fc018600000"], ["7h", "ffffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "0018003c787e787efefefffefffefffefffefffe7ffc7ff87ff81ff01ff007e001c001c000800080"], ["Kh", "f078f0f0f0f0f0e0f1c0f3c0f3c077807f007f807fc07fc079f038f03c783c783c3c3c1e3c0f3c0f", "001c703efc7efcfffefffffffffffffffffefffe7ffc7ffc3ff91ff90ff307e703c703cf019e009e"], ["Qd", "3ff83c383c383c383c383c383c383c3c3c3c3c3c3c3c1c3c1c3c1c3c3c3c3c3c3c3c783cffffe00f", "01000180038007c30fe30ff11ff17ffcfffefffffffe7ffe3ff00ff10fe30fc607ce018a019e0138"], ["Kd", "780f781e783c7878787879f07be07fc0ff80ff80ffc0f7e0f3e0f3e0f1f0f1f0f078f078f03ce03c", "010101830387078f0fc70fe31ff07ff8fffcfffefffffffe3ff81ff10fe00fc40f8d039f031f001f"], ["8s", "07fc0fff1e0f1e0f1e0f1c1e3c1e3c1e1ffc3ff8783c783c703cf03cf03cf03cf078e078f1f87ff0", "000001c001e003e00ff01ff83ff87ffefffefffeffffffffffff7d7e393e019c07800fc018600000"], ["7h", "ffffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "0018003c787e787efefefffefffefffefffefffe7ffc7ff87ff81ff01ff007e001c001c000800080"], ["Qd", "3ff03cf03c703c703c703c703c783c781c781c781c781c781e781e381e381e383c387ffefffee00e", "01000180038707e707e30ff11ff83ffe7ffffffe7ffe7ff81ff107e307e603e603c4019e009c0080"], ["8s", "3ffe7e3f7c1f7c1f7c1f7c1f7c1f7c1e0ffc7ffef81ff81ff81ff81ff83ff83ff83ef83efc7e7ff0", "0180018003c007e007e01ff87ffc7ffefffeffffffffffffff7e7f7e7d7e0180038007c018201010"], ["Qs", "00ff00ff00c600c601c601ce038e039c031c03180338073806380e380c701c703c60ffe1eff10077", "004000e101e103f11ff83ff87ffcfffefffefffffffffffffeff797f033e033e1f803bc020c00026"], ["7h", "07ffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "007e787efcfefefefffefffefffefffefffefffe7ff83ff81ff81ff007e007e003c001c000800080"], ["Qd", "7fe07fe038e038f038f03cf03c703c703c703c703c781c781c781c781e381e381c387cfefffef00e", "0180018003c307e307f10ff81ff81ffe7fff7ffe7ffc1ff80ff107f307e603e601c4018e009c0090"], ["8s", "1ffe7e7ff81ff81ff81ff81ff81ff81f7ff87ffef81ff81ff81ff81ff81ff81ff01ff81ff87f7ffe", "0080018003c007e007e01ff83ffc7ffe7fffffffffffffffffff7eff7fbe0188018003e004300818"], ["Qs", "00ff01fe01ce018e038e039c031c071c071c071c071c071806380e380e301c703870ffe0fff90033", "004001e301e103e10ff11ff83ff87ffefffeffffffffffff7fff7d7e113e019e07801fc010600004"], ["Ks", "03800787070e071c073c07700ee00fe01fc01f803f803b803b803b8073c071c0f1c0e1c0e1c001c3", "0060006001e103f107f13ff87ffc7ffefffeffffffffffff7f7f7d7f197e039e07801f8100640020"], ["7h", "ffffffff001f001f001f001e001e003e003e003e003e003e003e003e003e003e003e003e007c007c", "0018003c787e787efefefffefffefffefffefffe7ffc7ff83ff81ff01ff007e001c001c000800080"], ["Qd", "3fe030f030f038f03870387038703870187018701c701c301c300c300c381c381c18383efffef00e", "03000300038707c70fc30fe11ff03ffc7ffffffefffefffc1ff11fe30fe607c603c4018b009c0030"], ["8s", "7ffc7c7ef83ef83ef83ef83e783e783e3ff07ffef83ff81ff81ff81ff81ff81ff81ff81f7e7e3ffc", "0180018003e007e007f01ff83ffe7ffe7fffffffffffffff7eff7efe7dbe018003c007e008180808"], ["Qs", "01ff01ff03860386038e030e070c070c071c071c071c0f180f380f381e381e381c38fe78fff8e018", "0083018703e307e307e13ff87ff87ffcfffefffefffeffffff7e7d7e797e038807800f8010660026"], ["Ks", "0307070e071c073c0e380e700ce01dc01f803f803fc03fc03bc03bc039c071c071c071c0e1c0e1e1", "004100c103e307e30ff31ff97ffc7ffefffefffeffffffff7f7f7d7e017e039c07800f8100640020"], ["As", "0fe00fff00e701e001c003c00380078007000f000f000f001e003e003c003c0078007800f000f000", "004000c003e003f00ff07ff87ffcfffefffefffeffffffff7dff79fe037e07181f003f8000400000"], ["8h", "0e007fc0f1e0f1e071e07860787038703de00ff03e3c3c3c0c1e0c1e0e1e0e1e060e060f078e03fc", "003e387e387e7efffffffffffffffffffffefffefffe7ffc3ff80ff00ff007e001e000c000c000c0"], ["7d", "00ffffff003f003f003f003c00fc00fc00fc00fc00f000f003f003f003f003f003c00fc00fc00fc0", "00000300038007c00fe00fe00ff03ff83ffcfffffffe7ff83ff00fe007e007e003c0038001800000"], ["6h", "0f807fc0f1e0f1e0706078007800380039f03ffc3c3c3c1c0c1e0e1e0e1e061e060e078f078e01fc", "003e387f387f7efffffffffffffffffffffefffefffe7ffc3ff80ff00ff007e001e000c000c000c0"], ["Jh", "00003fff3c073c073807380738073807381f3c1f3ffc381f381ff81ff81ff81ff81ff81ff81ffff8", "3c1e7e7f7e7f7fff7fff7fff7fff7fff7fff3ffe1ffc0ff80ff80ff107f007f003e301cc01cc018f"], ["9h", "fffcf03ff03ff03ff03ff03ff03ff03ff03ff03ffcffffff000f000f000ff00ff00ff03ffc3f3ff0", "383cfc7efc7efefefffffffffffffffefffe7ffc7ffc3ff81ff80fe00fe007c00380018001800000"], ["Kh", "f01cf07cf1f0f1f0f1e0f7e0ff80ff80fe00ff80ff80f7e0f7e0f1e0f1f0f1f0f07cf07cf01c0000", "7c3efe7ffe7fffffffffffffffffffffffff7ffe3ffe3ff83ff80ff007e207e203c6019e019e001e"], ["Ah", "ffff0f800f800f800f800f800f800e003e003e003e003e003e003e00fe00f800f800f800f800f800", "7e3eff7eff7effffffffffffffff7fff7fff7ffe3ffc1ff81ff80ff007e007e00380030003000100"], ["Ks", "0078f070f0f0f0f0f1e071e0718077807f007f807f807f8079e078f078f078787878787e181e1e0f", "0007018703c703e307f11ff83ffe7fff7fffffffffffffffffffff7f7e3e388001c003e306100408"], ["Js", "7ff0fffef03ef03ef03e7c3e7c3e7c3e7c3e7ffe7ffe7c0f7c0f7c0f7c0f7c0f7c0f1c0f1e3f1ffe", "0003018703c707e30ff11ffc3ffe7fff7fffffffffffffffffffff7f7e3e388001c003e106190c08"]]
+function detect(p,y0,y1,hand){
+let w=512,a=new Uint8Array(w*1110),out=[],q=new Int32Array(a.length)
+for(let i=y0*w;i<y1*w;i++){
+let r=p[i*4],g=p[i*4+1],b=p[i*4+2]
+a[i]=r>150&&r-g>72&&r-b>55?2:Math.max(r,g,b)<105&&b-r<25?1:0
+}
+for(let i=y0*w;i<y1*w;i++){
+let c=a[i];if(!c)continue
+let x=i%w,y=i>>9,X=x,Y=y,n=1;q[0]=i;a[i]=0
+for(let j=0;j<n;j++){
+let k=q[j];x=Math.min(x,k%w);X=Math.max(X,k%w);Y=Math.max(Y,k>>9)
+for(let z of [k-1,k+1,k-w,k+w,k-w-1,k-w+1,k+w-1,k+w+1])if(a[z]==c){q[n++]=z;a[z]=0}
+}
+let h=Y-y+1,b=X-x+1
+if(h<(hand?16:9)||h>(hand?53:35)||b<4||b>(hand?33:22)||n<25)continue
+let v=[]
+for(let j=0;j<20;j++)for(let k=0;k<16;k++){
+let t=((y+Math.floor((j+.5)*h/20))*w+x+Math.floor((k+.5)*b/16))*4
+v.push(p[t+1]<136?1:0)
+}
+out.push({x,y,b,h,c,v})
+}
+return out
+}
+function pairs(p,hand){
+let u=hand?detect(p,730,993,true):detect(p,400,760,false)
+let z=hand?1:.71
+let rows=[]
+for(let r of u.filter(r=>r.h>41*z&&r.h<51*z&&r.b<28*z)){
+let s=u.filter(s=>s.c==r.c&&s.b>=18*z&&s.b<=27*z&&s.h>=15*z&&s.h<29*z&&Math.abs(s.y-r.y-50*z)<5*z&&Math.abs(s.x+s.b/2-r.x-r.b/2)<17*z).sort((a,b)=>a.y-b.y)[0]
+if(s)rows.push({r,s})
+}
+return rows.sort((a,b)=>a.r.x-b.r.x)
+}
+const templates=bank.map(([l,...a])=>[l,...a.map(v=>Array.from(v,x=>parseInt(x,16).toString(2).padStart(4,'0')).join('').split('').map(Number))])
+function diff(a,b){let n=0;for(let i=0;i<320;i++)n+=a[i]!=b[i];return n}
+function read(p,hand){
+let u=pairs(p,hand),a=[]
+for(let {r,s} of u){
+let m=templates.filter(([l])=>('hd'.includes(l[1])?2:1)==r.c)
+let [l,v]=m.map(([l,v])=>[l[0],diff(v,r.v)]).sort((a,b)=>a[1]-b[1])[0]
+let [z,w]=m.map(([l,_,v])=>[l[1],diff(v,s.v)]).sort((a,b)=>a[1]-b[1])[0]
+if(u.filter(k=>k.s===s).length>1){l='T';v=0}
+if(w<63&&v<72&&!a.includes(l+z))a.push(l+z)
+}
+return a
+}
+const $=id=>document.getElementById(id),suits='chds',ranks='6789TJQKA',deck=[...suits].flatMap(s=>[...ranks].map(r=>r+s)),sym=s=>'♣♥♦♠'[suits.indexOf(s)],nameOf=c=>['6','7','8','9','10','В','Д','К','Т'][ranks.indexOf(c[0])]+sym(c[1])
+let zones=[[],[],[],[]],sel=0,target='',historyList=[],url='',movie=false
+const vid=$('vid'),pic=$('pic'),tr=$('trump'),md=$('mode')
+tr.innerHTML=[...suits].map(s=>'<option value="'+s+'">Козырь '+sym(s)+'</option>').join('')
+tr.value='s';tr.onchange=md.onchange=render
+function save(){historyList.push(JSON.stringify([zones,target]));if(historyList.length>100)historyList.shift()}
+function undo(){if(historyList.length)[zones,target]=JSON.parse(historyList.pop());render()}
+function resetGame(){save();zones=[[],[],[],[]];target='';sel=0;render()}
+function demo(){resetGame();zones=[['7c','8c','Ac','Th','Kh','Jd'],['8h'],[],[]];tr.value='s';md.selectedIndex=0;render()}
+function move(i){save();zones[i].push(...zones[1]);zones[1]=[];target='';render()}
+function toggle(c){save();let remove=zones[sel].includes(c);zones=zones.map(a=>a.filter(x=>x!=c));if(!remove)zones[sel].push(c);render()}
+function card(c,action,cl=''){return '<button class="card '+('hd'.includes(c[1])?'red ':'')+cl+'" onclick="'+action+'">'+nameOf(c)+'</button>'}
+function render(){
+let [h,t,d,k]=zones,all=zones.flat(),unknown=deck.filter(c=>!all.includes(c)),s=tr.value
+if(!t.includes(target))target=t[0]||''
+$('meta').textContent='Отбой '+d.length+' · Неизвестно '+unknown.length+' · Козырей вне отбоя '+(9-d.filter(c=>c[1]==s).length)
+$('zones').innerHTML=zones.map((a,i)=>'<button class="'+(sel==i?'on':'')+'" onclick="sel='+i+';render()">'+['Рука','Стол','Отбой','У соперника'][i]+' · '+a.length+'</button><div class="row line">'+(a.map(c=>card(c,i==1?"target='"+c+"';render()":"sel="+i+";toggle('"+c+"')")).join('')||'—')+'</div>').join('')
+$('pool').innerHTML=deck.map(c=>card(c,"toggle('"+c+"')",all.includes(c)?'dim':'')).join('')
+let rank=c=>ranks.indexOf(c[0]),beats=(x,y)=>x[1]==y[1]?rank(x)>rank(y):x[1]==s
+let m=md.selectedIndex,a=h.slice(),msg='',why=''
+if(!h.length){msg='Загрузи партию или добавь карты';why='Для начала выбери «Рука».'}
+else if(!target&&m!=1){msg='Отметь карты на столе'}
+else if(m==0){
+a=a.filter(c=>beats(c,target)).sort((x,y)=>rank(x)-rank(y)+20*((x[1]==s)-(y[1]==s)))
+msg=(a.length?'Крыть '+nameOf(a[0]):'Взять')+' · атака '+nameOf(target)
+why=a.length?'Младшая подходящая карта. Козырь тратим только при необходимости.':'В отмеченной руке нечем отбиться.'
+}else{
+if(m==2)a=a.filter(c=>t.some(x=>x[0]==c[0]))
+let cost=c=>rank(c)+15*(c[1]==s)+4*k.some(x=>beats(x,c))-2*h.some(x=>x!=c&&x[0]==c[0])
+a.sort((x,y)=>cost(x)-cost(y));msg=a.length?(m==1?'Ходить ':'Подкинуть ')+nameOf(a[0]):'Пас'
+why='Приоритет младшим картам и парным номиналам. Учитываются известные ответы соперника.'
+}
+$('tip').textContent=msg;$('why').textContent=why
+if(a.length&&h.length&&(m==1||target)){
+let c=a[0],n=unknown.filter(x=>beats(x,c)).length
+$('why').textContent+=' Среди неизвестных карт '+n+' из '+unknown.length+' могут побить '+nameOf(c)+'.'
+}
+}
+function step(n){vid.pause();vid.currentTime=Math.max(0,Math.min(vid.duration,vid.currentTime+n))}
+$('bar').oninput=e=>{vid.pause();vid.currentTime=+e.target.value}
+vid.ontimeupdate=()=>{$('bar').value=vid.currentTime;$('clock').textContent=vid.currentTime.toFixed(2)+' с'}
+vid.onloadedmetadata=()=>{$('bar').max=vid.duration}
+vid.onerror=pic.onerror=()=>{$('status').textContent='Не удалось открыть файл. Попробуй скриншот.'}
+pic.onload=()=>scan()
+$('file').onchange=e=>{
+let f=e.target.files[0];if(!f)return
+vid.pause();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f)
+movie=f.type.startsWith('video')||/\.(mp4|mov|m4v)$/i.test(f.name)
+$('media').hidden=false;pic.hidden=movie;vid.hidden=$('seek').hidden=!movie
+$('status').textContent='Выбери неподвижный кадр.'
+if(movie){resetGame();vid.src=url;vid.load()}else pic.src=url
+}
+function scan(){
+vid.pause();if(movie&&vid.readyState<2)return
+let ctx=$('cv').getContext('2d',{willReadFrequently:true})
+try{ctx.drawImage(movie?vid:pic,0,0,512,1110)
+let p=ctx.getImageData(0,0,512,1110).data,h=read(p,true),t=read(p,false)
+if(!h.length||h.some(c=>t.includes(c))||zones[2].some(c=>h.includes(c)||t.includes(c))){$('status').textContent='Кадр не принят. Проверь отбой или сдвинь видео.';return}
+save();zones=[h,t,zones[2],zones[3].filter(c=>!h.includes(c)&&!t.includes(c))];target='';render()
+$('status').textContent='Рука '+h.length+' · Стол '+t.length+'. Проверь пропуски и режим хода.'
+}catch(e){$('status').textContent='Кадр недоступен. Выбери другое фото или видео.'}
+}
+render()
+</script></html>
